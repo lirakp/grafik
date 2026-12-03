@@ -85,6 +85,25 @@ Alles für das Innere der Dungeons, abgeleitet aus dem Dungeon-Kapitel der Weltb
 
 **Monsterkerne in Rangfarben:** `SM_Monsterkern` ist bewusst blassgrau, damit man ihn per Material einfärben kann (Vorschlag: D grau, C grün, B blau, A violett, S gold, SS blutrot).
 
+## Monster (`Monster/`)
+
+21 Monster aus dem Bestiarium, mit Schwerpunkt auf Rang D bis B. Alle Zweibeiner haben ein Knochengerüst und Bewegungen. Der Graswolf ist ein Vierbeiner und deshalb ein Modell ohne Gerüst, weil Meshys automatisches Gerüst nur Zweibeiner kann.
+
+![Monster](Monster/_Uebersicht_Monster.png)
+
+| Rang | Monster |
+| --- | --- |
+| D | Goblin, Kobold, Skelettkrieger, Moderleiche, Rotkappe, Graswolf |
+| C | Hobgoblin, Ghul, Echsenkrieger, Gnoll, Skelettritter, Dornranken-Wächter |
+| B | Oger, Troll, Minotaurus, Dämonensoldat, Grauer Ritter |
+| A | Lich, Todesritter, Blutfürst, Dornentitan |
+
+Pro Monster: `SK_<Name>.fbx` (Figur mit Gerüst, ca. 60.000 Dreiecke, Rang A ca. 90.000) und Bewegungen `A_<Name>_…fbx`: immer Idle, Gehen, Rennen, Treffer, Tod, dazu je nach Monster Angriff, Schwerthieb, Zauber, Schrei, Schlurfen, Sprungangriff oder Bodenschlag.
+
+**Import:** `Monster/velmora_monster_import.py` in Unreal ausführen. Es legt pro Monster Skelett-Mesh, Skelett und alle Animationen auf diesem Skelett an.
+
+**Waffen:** Die Monster stehen für das Gerüst in A-Haltung und halten darum keine Waffen in der Hand. Waffen kommen als eigene Modelle an einen Hand-Sockel im Skelett.
+
 ## Hinweis zum Herunterladen
 
 Die GLB-Dateien liegen in Git LFS. Zum Klonen vorher `git lfs install` ausführen.
