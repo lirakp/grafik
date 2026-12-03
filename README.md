@@ -50,6 +50,29 @@ Realistische 3D-Version des Pixel-Portals aus dem Repository `aniamtion`, in dre
 eine Timeline im Blueprint, die den Regler `Oeffnung` in 0,7 s von 0 auf 1 fährt (Schließen rückwärts),
 und beim Betreten `Durchgang` kurz auf 1 und zurück.
 
+## Dungeon-Innenleben (`Dungeon/`)
+
+Alles für das Innere der Dungeons, abgeleitet aus dem Dungeon-Kapitel der Weltbibel.
+
+![Gangansichten](Dungeon/_Gangansichten.png)
+
+| Ordner | Inhalt |
+| --- | --- |
+| `Texturen/` | 10 Flächen mit je 6–8 kombinierbaren Varianten: Dungeonwand, Höhlenwand, Bodenplatten, Erdboden, Decke (je Physisch + Blut), Dornwand, Fleischwand, Erinnerung Holz/Marmor, Völlerei-Schlund. `_Vergleich_*.png` zeigt gemischt gegen wiederholt. |
+| `Modelle/Baukasten/` | Gang gerade, Kurve, Kreuzung, Sackgasse, Raum 8×8, Bossarena (4-m-Raster, Materialplätze Wand/Boden/Decke) |
+| `Modelle/…` | 33 Meshy-Modelle: Grundbaukasten, Physisch, Dorn, Blut, Erinnerung, Fallen, Rast, Ende, Beute |
+| `Effekte/` | Flipbooks: Fackelfeuer, Bodennebel, Staub, Giftgas, Sporen, Erinnerungsfetzen, Fliegen, Wassertropfen, Kern zerspringt, Eingang schließt sich |
+| `Decals/` | Blutlachen, Blutspritzer, Kratzspuren, Spinnweben, Rätselsymbole, Inschriften, Strichliste des Fristhalters, Schutzrune, Dorn-Warnmarkierung |
+| `Bildschirm/` | Overlays: Erschöpfung, Störenfried-Bruch, Erinnerungsschleier |
+| `Farbstimmung/` | LUTs je Dungeon-Typ für das Post Process Volume |
+| `Werkzeuge/` | Generatoren, um weitere Varianten zu erzeugen |
+
+**Varianten mischen:** Alle Varianten einer Fläche teilen sich den Randstreifen. Man kann sie beliebig neben- und übereinander legen, ohne Naht. Ruhige Varianten (ohne Löcher oder Adern) zwischen auffälligen sorgen dafür, dass kein Muster entsteht.
+
+**Import:** `Dungeon/velmora_dungeon_import.py` in Unreal ausführen (Tools > Execute Python Script). Es legt Materialien, Instanzen je Variante und Zustand, Effekt- und Decal-Materialien an.
+
+**Monsterkerne in Rangfarben:** `SM_Monsterkern` ist bewusst blassgrau, damit man ihn per Material einfärben kann (Vorschlag: D grau, C grün, B blau, A violett, S gold, SS blutrot).
+
 ## Hinweis zum Herunterladen
 
 Die GLB-Dateien liegen in Git LFS. Zum Klonen vorher `git lfs install` ausführen.
