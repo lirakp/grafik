@@ -71,6 +71,18 @@ Alles für das Innere der Dungeons, abgeleitet aus dem Dungeon-Kapitel der Weltb
 
 **Import:** `Dungeon/velmora_dungeon_import.py` in Unreal ausführen (Tools > Execute Python Script). Es legt Materialien, Instanzen je Variante und Zustand, Effekt- und Decal-Materialien an.
 
+**Regler (im Spiel per Blueprint einstellbar):**
+
+| Material | Regler | Wirkung |
+| --- | --- | --- |
+| `M_Dungeon_Blutmond` (Instanzen `MI_…_Dynamisch`) | BlutmondStaerke 0–1 | Physischer Dungeon kippt stufenlos zum Blut-Dungeon |
+| `M_Erinnerung_Epochen` | Epoche 0–2, Flackern 0–1 | Wand wechselt zwischen Stein, Holz und Marmor, auf Wunsch flackernd |
+| `M_Erinnerung_Epochen` | Blutbad 0–1 | Aktive Erinnerungsschleife: Szene füllt sich nach und nach mit Blut |
+| `M_Portal_Fristring` (Decal) | Frist 1–0 | Mana-Ring am Portal zeigt die Restzeit bis zum Ausbruch, Cyan → Bernstein → Rot |
+| `MI_FX_Blutmond_Lichtstrahl` + `SM_Lichtstrahl` | – | Roter Lichtstrahl durch einen Deckenriss, z. B. durch die Kuppelöffnung der Bossarena |
+
+![Regler](Dungeon/_Vorschau_Regler.png)
+
 **Monsterkerne in Rangfarben:** `SM_Monsterkern` ist bewusst blassgrau, damit man ihn per Material einfärben kann (Vorschlag: D grau, C grün, B blau, A violett, S gold, SS blutrot).
 
 ## Hinweis zum Herunterladen

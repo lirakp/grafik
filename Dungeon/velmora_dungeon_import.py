@@ -15,6 +15,14 @@ Was entsteht unter /Game/Velmora/Dungeon:
   Decals/       Decal-Materialien MI_Decal_... (einfach ins Level ziehen)
   Bildschirm/   Overlays für Erschöpfung, Störenfried-Bruch, Erinnerungsschleier (für UMG/HUD)
   Farbstimmung/ LUTs je Dungeon-Typ (im Post Process Volume unter Color Grading > Misc > Color Grading LUT)
+
+Regler-Materialien (Abschnitt 6):
+  M_Dungeon_Blutmond     BlutmondStaerke 0..1: Physisch -> Blut stufenlos (Instanzen MI_..._Dynamisch)
+  M_Erinnerung_Epochen   Epoche 0..2 (Stein, Holz, Marmor), Flackern 0..1, Blutbad 0..1 (aktive Schleife)
+  M_Portal_Fristring     Frist 1..0: Mana-Ring am Portal, Cyan -> Bernstein -> Rot
+  MI_FX_Blutmond_Lichtstrahl + SM_Lichtstrahl (Modelle/Effekte): roter Lichtstrahl durch einen Deckenriss
+Im Spiel stellt man die Regler per Blueprint ein ("Set Scalar Parameter Value" auf einer
+dynamischen Materialinstanz oder über eine Material Parameter Collection für alle Wände zugleich).
 """
 import os
 import unreal
@@ -176,7 +184,7 @@ quelle_mod = os.path.join(QUELLE, "Modelle")
 for wurzel, f in dateien(quelle_mod, ".glb"):
     rel = os.path.relpath(wurzel, quelle_mod).replace("\\", "/")
     for o in importiere(os.path.join(wurzel, f), f"{ZIEL}/Modelle/{rel}/{f[:-4]}"):
-        if isinstance(o, unreal.StaticMesh):
+        if isinstance(o, unreal.StaticMesh) and "Effekte" not in rel:
             ns = o.get_editor_property("nanite_settings"); ns.set_editor_property("enabled", True)
             o.set_editor_property("nanite_settings", ns); eal.save_loaded_asset(o)
 
@@ -214,7 +222,7 @@ def fx_master(name, additiv):
     return m, tx
 
 
-ADDITIV = {"Fackelfeuer", "Sporen", "Erinnerungsfetzen", "Kern_zerspringt", "Staub"}
+ADDITIV = {"Fackelfeuer", "Sporen", "Erinnerungsfetzen", "Kern_zerspringt", "Staub", "Blutmond_Lichtstrahl"}
 EINMAL = {"Kern_zerspringt", "Eingang_schliesst"}
 fx_tex = {}
 for wurzel, f in dateien(os.path.join(QUELLE, "Effekte")):
@@ -252,6 +260,8 @@ mel.connect_material_property(d_em, "", MP.MP_EMISSIVE_COLOR)
 mel.connect_material_property(d_rau, "", MP.MP_ROUGHNESS)
 decal_tex = {}
 for wurzel, f in dateien(os.path.join(QUELLE, "Decals")):
+    if f.startswith("Vorschau") or f.startswith("T_Fristring"):
+        continue
     o = importiere(os.path.join(wurzel, f), f"{ZIEL}/Decals/Texturen")
     if o:
         art = f[:-4].split("_")[-1]
@@ -279,6 +289,153 @@ for wurzel, f in dateien(os.path.join(QUELLE, "Farbstimmung")):
     for o in importiere(os.path.join(wurzel, f), f"{ZIEL}/Farbstimmung"):
         o.set_editor_property("mip_gen_settings", unreal.TextureMipGenSettings.TMGS_NO_MIPMAPS)
         o.set_editor_property("lod_group", unreal.TextureGroup.TEXTUREGROUP_COLOR_LOOKUP_TABLE)
+
+# ======================================================== 6. Regler-Materialien
+UVK = None
+
+
+def uv_kachel(m):
+    uv_ = knoten(m, unreal.MaterialExpressionTextureCoordinate, -2000, 0)
+    k_ = skalar(m, "Kachelung", 1.0, -2000, 120)
+    mul = knoten(m, unreal.MaterialExpressionMultiply, -1800, 50)
+    mel.connect_material_expressions(uv_, "", mul, "A"); mel.connect_material_expressions(k_, "", mul, "B")
+    return mul
+
+
+def satz(m, praefix, y, uvk, std, mit_emissive=True):
+    arten = [("BaseColor", ST.SAMPLERTYPE_COLOR), ("Normal", ST.SAMPLERTYPE_NORMAL), ("ORM", ST.SAMPLERTYPE_MASKS)]
+    if mit_emissive:
+        arten.append(("Emissive", ST.SAMPLERTYPE_COLOR))
+    out = {}
+    for i, (art, typ) in enumerate(arten):
+        smp = sampler(m, praefix + art, -1500, y + i * 260, typ, std.get(art))
+        mel.connect_material_expressions(uvk, "", smp, "UVs")
+        out[art] = smp
+    return out
+
+
+def mischen(m, a, a_pin, b, b_pin, alpha, x, y):
+    l = knoten(m, unreal.MaterialExpressionLinearInterpolate, x, y)
+    mel.connect_material_expressions(a, a_pin, l, "A"); mel.connect_material_expressions(b, b_pin, l, "B")
+    mel.connect_material_expressions(alpha, "", l, "Alpha")
+    return l
+
+
+def tex(fl, nr, z):
+    return flaechen.get((fl, f"Variante_{nr}", z), {})
+
+
+# --- 6a. Blutmond-Regler: stufenlos von Physisch zu Blut
+bm = neues_material("M_Dungeon_Blutmond", f"{ZIEL}/Materialien")
+uvk = uv_kachel(bm)
+beisp_p, beisp_b = tex("Dungeonwand", "01", "Physisch"), tex("Dungeonwand", "01", "Blut")
+A = satz(bm, "", -600, uvk, beisp_p)
+Bs = satz(bm, "Blut_", 500, uvk, beisp_b)
+staerke_bm = skalar(bm, "BlutmondStaerke", 0.0, -1100, 1600)
+leucht_bm = skalar(bm, "LeuchtStaerke", 6.0, -1100, 1700)
+col = mischen(bm, A["BaseColor"], "RGB", Bs["BaseColor"], "RGB", staerke_bm, -800, -600)
+nrm = mischen(bm, A["Normal"], "RGB", Bs["Normal"], "RGB", staerke_bm, -800, -350)
+ao = mischen(bm, A["ORM"], "R", Bs["ORM"], "R", staerke_bm, -800, -100)
+ra = mischen(bm, A["ORM"], "G", Bs["ORM"], "G", staerke_bm, -800, 100)
+em = mischen(bm, A["Emissive"], "RGB", Bs["Emissive"], "RGB", staerke_bm, -800, 300)
+puls = custom(bm, "return 0.7 + 0.3 * sin(Zeit * lerp(1.2, 3.0, B));", ["Zeit", "B"], unreal.CustomMaterialOutputType.CMOT_FLOAT1, -800, 550)
+mel.connect_material_expressions(knoten(bm, unreal.MaterialExpressionTime, -1100, 550), "", puls, "Zeit")
+mel.connect_material_expressions(staerke_bm, "", puls, "B")
+e1 = knoten(bm, unreal.MaterialExpressionMultiply, -550, 350)
+mel.connect_material_expressions(em, "", e1, "A"); mel.connect_material_expressions(leucht_bm, "", e1, "B")
+e2 = knoten(bm, unreal.MaterialExpressionMultiply, -400, 400)
+mel.connect_material_expressions(e1, "", e2, "A"); mel.connect_material_expressions(puls, "", e2, "B")
+for q, ziel in ((col, MP.MP_BASE_COLOR), (nrm, MP.MP_NORMAL), (ao, MP.MP_AMBIENT_OCCLUSION), (ra, MP.MP_ROUGHNESS), (e2, MP.MP_EMISSIVE_COLOR)):
+    mel.connect_material_property(q, "", ziel)
+mel.recompile_material(bm); eal.save_loaded_asset(bm)
+for (fl, var, z) in list(flaechen.keys()):
+    if z != "Physisch" or (fl, var, "Blut") not in flaechen:
+        continue
+    nr = var.split("_")[-1]
+    p_, b_ = flaechen[(fl, var, "Physisch")], flaechen[(fl, var, "Blut")]
+    instanz(f"MI_{fl}_V{nr}_Dynamisch", f"{ZIEL}/Materialien/{fl}", bm,
+            {"BaseColor": p_.get("BaseColor"), "Normal": p_.get("Normal"), "ORM": p_.get("ORM"), "Emissive": p_.get("Emissive"),
+             "Blut_BaseColor": b_.get("BaseColor"), "Blut_Normal": b_.get("Normal"), "Blut_ORM": b_.get("ORM"), "Blut_Emissive": b_.get("Emissive")})
+
+# --- 6b. Erinnerung: Epochen-Regler (0 Stein, 1 Holz, 2 Marmor) + Blutbad der aktiven Schleife
+maske = importiere(os.path.join(QUELLE, "Texturen", "Masken", "T_Blutbad_Maske.png"), f"{ZIEL}/Texturen/Masken")
+if maske:
+    maske[0].set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_GRAYSCALE)
+    maske[0].set_editor_property("srgb", False)
+er = neues_material("M_Erinnerung_Epochen", f"{ZIEL}/Materialien")
+uvk = uv_kachel(er)
+S_ = satz(er, "Stein_", -900, uvk, tex("Dungeonwand", "01", "Erinnerung"), False)
+H_ = satz(er, "Holz_", -100, uvk, tex("Erinnerung_Holz", "01", "Erinnerung"), False)
+M_ = satz(er, "Marmor_", 700, uvk, tex("Erinnerung_Marmor", "01", "Erinnerung"), False)
+epoche = skalar(er, "Epoche", 0.0, -1500, 1600)
+flackern = skalar(er, "Flackern", 0.0, -1500, 1700)
+blutbad = skalar(er, "Blutbad", 0.0, -1500, 1800)
+zeit_e = knoten(er, unreal.MaterialExpressionTime, -1500, 1900)
+alpha = {}
+for name, code in (("A1", "float e = clamp(Epoche + Flackern * sin(Zeit * 17.0) * sin(Zeit * 5.3), 0.0, 2.0); return saturate(e);"),
+                   ("A2", "float e = clamp(Epoche + Flackern * sin(Zeit * 17.0) * sin(Zeit * 5.3), 0.0, 2.0); return saturate(e - 1.0);")):
+    c = custom(er, code, ["Epoche", "Flackern", "Zeit"], unreal.CustomMaterialOutputType.CMOT_FLOAT1, -1200, 1600 + len(alpha) * 150)
+    for pin, q in (("Epoche", epoche), ("Flackern", flackern), ("Zeit", zeit_e)):
+        mel.connect_material_expressions(q, "", c, pin)
+    alpha[name] = c
+
+
+def drei(art, pin):
+    l1 = mischen(er, S_[art], pin, H_[art], pin, alpha["A1"], -900, 0)
+    return mischen(er, l1, "", M_[art], pin, alpha["A2"], -700, 0)
+
+
+col = drei("BaseColor", "RGB"); nrm = drei("Normal", "RGB"); ao = drei("ORM", "R"); ra = drei("ORM", "G")
+bm_s = sampler(er, "BlutbadMaske", -1200, 2100, ST.SAMPLERTYPE_GRAYSCALE, maske[0] if maske else None)
+mel.connect_material_expressions(uvk, "", bm_s, "UVs")
+bfarbe = custom(er, "float b = saturate((Blutbad - Maske) * 8.0);\n"
+                    "float3 blut = float3(0.10, 0.004, 0.008) * (0.7 + 0.6 * frac(Maske * 37.0));\n"
+                    "return lerp(Farbe, blut, b);",
+                ["Farbe", "Maske", "Blutbad"], unreal.CustomMaterialOutputType.CMOT_FLOAT3, -450, 0)
+brau = custom(er, "float b = saturate((Blutbad - Maske) * 8.0); return lerp(Rau, 0.08, b);",
+              ["Rau", "Maske", "Blutbad"], unreal.CustomMaterialOutputType.CMOT_FLOAT1, -450, 300)
+for c, eing in ((bfarbe, col), (brau, ra)):
+    mel.connect_material_expressions(eing, "", c, "Farbe" if c is bfarbe else "Rau")
+    mel.connect_material_expressions(bm_s, "R", c, "Maske")
+    mel.connect_material_expressions(blutbad, "", c, "Blutbad")
+for q, ziel in ((bfarbe, MP.MP_BASE_COLOR), (nrm, MP.MP_NORMAL), (ao, MP.MP_AMBIENT_OCCLUSION), (brau, MP.MP_ROUGHNESS)):
+    mel.connect_material_property(q, "", ziel)
+mel.recompile_material(er); eal.save_loaded_asset(er)
+for i in range(1, 7):
+    nr = f"{i:02d}"
+    st_, ho_, ma_ = tex("Dungeonwand", nr, "Erinnerung"), tex("Erinnerung_Holz", nr, "Erinnerung"), tex("Erinnerung_Marmor", nr, "Erinnerung")
+    texs = {}
+    for pr, t_ in (("Stein_", st_), ("Holz_", ho_), ("Marmor_", ma_)):
+        for art in ("BaseColor", "Normal", "ORM"):
+            texs[pr + art] = t_.get(art)
+    instanz(f"MI_Erinnerung_Epochen_V{nr}", f"{ZIEL}/Materialien/Erinnerung_Epochen", er, texs)
+
+# --- 6c. Mana-Fristanzeige am Portal (Decal: Frist 1 = viel Zeit, 0 = Ausbruch)
+fm = importiere(os.path.join(QUELLE, "Decals", "T_Fristring_Maske.png"), f"{ZIEL}/Decals/Texturen")
+if fm:
+    fm[0].set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_MASKS)
+    fm[0].set_editor_property("srgb", False)
+    fm[0].set_editor_property("mip_gen_settings", unreal.TextureMipGenSettings.TMGS_NO_MIPMAPS)
+fr = neues_material("M_Portal_Fristring", f"{ZIEL}/Decals")
+fr.set_editor_property("material_domain", unreal.MaterialDomain.MD_DEFERRED_DECAL)
+fr.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+f_s = sampler(fr, "FristMaske", -900, 0, ST.SAMPLERTYPE_MASKS, fm[0] if fm else None)
+frist = skalar(fr, "Frist", 1.0, -900, 300)
+f_l = skalar(fr, "Leuchtstaerke", 10.0, -900, 400)
+f_em = custom(fr, "float an = (M.g <= Frist) ? 1.0 : 0.12;\n"
+                  "float3 c = Frist > 0.5 ? lerp(float3(1.0, 0.36, 0.02), float3(0.04, 0.62, 1.0), (Frist - 0.5) * 2.0)\n"
+                  "                       : lerp(float3(1.0, 0.03, 0.01), float3(1.0, 0.36, 0.02), Frist * 2.0);\n"
+                  "return c * M.r * an * L;",
+              ["M", "Frist", "L"], unreal.CustomMaterialOutputType.CMOT_FLOAT3, -550, 100)
+mel.connect_material_expressions(f_s, "RGB", f_em, "M"); mel.connect_material_expressions(frist, "", f_em, "Frist")
+mel.connect_material_expressions(f_l, "", f_em, "L")
+f_op = custom(fr, "return saturate(M.r * 1.5);", ["M"], unreal.CustomMaterialOutputType.CMOT_FLOAT1, -550, 300)
+mel.connect_material_expressions(f_s, "RGB", f_op, "M")
+schwarz = knoten(fr, unreal.MaterialExpressionConstant3Vector, -550, 450)
+mel.connect_material_property(schwarz, "", MP.MP_BASE_COLOR)
+mel.connect_material_property(f_em, "", MP.MP_EMISSIVE_COLOR)
+mel.connect_material_property(f_op, "", MP.MP_OPACITY)
+mel.recompile_material(fr); eal.save_loaded_asset(fr)
 
 eal.save_directory(ZIEL, only_if_is_dirty=True, recursive=True)
 unreal.log("Velmora Dungeon: Import fertig")
